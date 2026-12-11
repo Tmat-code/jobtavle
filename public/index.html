@@ -232,6 +232,13 @@
   .byg-cv-btn:hover { background: #9e4728; border-color: #9e4728; }
   .byg-cv-btn:active { transform: translateY(1px); }
 
+  /* udloebet + frist */
+  .udloeb-tag {
+    display: inline-block; font-size: 11px; font-weight: 600;
+    color: #5f5a52; background: #e9e5de;
+    padding: 0 7px; border-radius: 999px; margin-right: 6px;
+  }
+  .job.udloebet { opacity: 0.6; }
   /* "Skævt fund": flag-knap, maerkat og lille panel under kortet */
   .skaev-btn {
     font-size: 12px; font-family: inherit;
@@ -344,6 +351,7 @@
         <button class="sort-btn" data-kilde="jobnet" type="button">Jobnet</button>
       </div>
       <button class="toggle-afviste" id="toggleAfviste" type="button">Vis afviste</button>
+      <button class="toggle-afviste" id="toggleUdloebne" type="button">Vis udløbne</button>
     </div>
   </header>
   <main id="main"></main>
@@ -375,6 +383,14 @@
 
   let alleJobs = [];
   let visAfviste = false;
+  let visUdloebne = false;   // udloebne job skjules som standard (aldrig ansøgt/til samtale)
+  const UDLOEB_TEKST = {
+    tjekket: "Jobindex viser opslaget som udløbet",
+    frist: "Ansøgningsfristen er overskredet",
+    alder: "Over 30 dage gammelt og ikke tjekket - sandsynligvis udløbet",
+  };
+  // Job i gang (ansøgt / til samtale) skjules aldrig, selv naar de er udloebet.
+  const erIGang = (j) => ["ansøgt", "til samtale"].includes(j.status || "ny");
   let sorterMode = "nyeste"; // "nyeste" (som hidtil) eller "match"
   let sideMode = "baner";    // "baner" (de fire) eller "oevrige" (brede fund)
   let kildeMode = "alle";    // "alle", "jobindex" eller "jobnet"
@@ -569,7 +585,8 @@
     const visBadge = status !== "ny";
 
     const dubletTekst = j._dubletter > 0 ? "+" + j._dubletter + " genopslag" : "";
-    const metaBits = [j.virksomhed, fmtDato(j.oprettet), dubletTekst].filter(Boolean).join(" · ");
+    const fristTekst = j.frist ? "Frist " + fmtDato(j.frist) : "";
+    const metaBits = [j.virksomhed, fmtDato(j.oprettet), fristTekst, dubletTekst].filter(Boolean).join(" · ");
     const baneTag = visBane
       ? '<span class="bane-tag">' + esc(BANE_NAVN[j.bane] || j.bane || "") + "</span>"
       : "";
@@ -583,12 +600,16 @@
       skaevTag = '<span class="skaev-tag">⚑ Flyttet fra ' +
         esc(BANE_NAVN[j.fundet_bane] || (j.fundet_bane ? j.fundet_bane : "Øvrige")) + "</span>";
     }
-    const metaHtml = (baneTag || kildeTag || skaevTag || metaBits)
-      ? '<div class="job-meta">' + baneTag + kildeTag + skaevTag + esc(metaBits) + "</div>"
+    const udloebTag = j.udloeb_grund
+      ? '<span class="udloeb-tag" title="' + esc(UDLOEB_TEKST[j.udloeb_grund] || "") + '">' +
+        (j.udloeb_grund === "alder" ? "Sandsynligvis udløbet" : "Udløbet") + "</span>"
+      : "";
+    const metaHtml = (baneTag || kildeTag || skaevTag || udloebTag || metaBits)
+      ? '<div class="job-meta">' + baneTag + kildeTag + skaevTag + udloebTag + esc(metaBits) + "</div>"
       : "";
 
     const wrap = document.createElement("div");
-    wrap.className = "job";
+    wrap.className = "job" + (j.udloeb_grund ? " udloebet" : "");
     wrap.setAttribute("data-status", status);
 
     const prik =
@@ -745,11 +766,17 @@
     // Afviste skjules medmindre knappen er slaaet til.
     // "Skævt fund: passer slet ikke" skjules ligesom afviste (samme knap).
     const erSkjult = (j) => (j.status || "ny") === "ingen interesse" || j.skaev === "irrelevant";
-    const synlige = paaSiden.filter((j) => visAfviste || !erSkjult(j));
+    const erUdloebet = (j) => !!j.udloeb_grund && !erIGang(j);
+    const synlige = paaSiden.filter(
+      (j) => (visAfviste || !erSkjult(j)) && (visUdloebne || !erUdloebet(j))
+    );
     const antalAfviste = paaSiden.filter(erSkjult).length;
+    const antalUdloebne = paaSiden.filter((j) => !erSkjult(j) && erUdloebet(j)).length;
 
     sub.textContent =
-      synlige.length + " job" + (antalAfviste ? "  ·  " + antalAfviste + " afvist" : "");
+      synlige.length + " job" +
+      (antalAfviste ? "  ·  " + antalAfviste + " afvist" : "") +
+      (antalUdloebne ? "  ·  " + antalUdloebne + " udløbet" : "");
 
     if (synlige.length === 0) {
       main.innerHTML =
@@ -837,6 +864,13 @@
     visAfviste = !visAfviste;
     this.classList.toggle("aktiv", visAfviste);
     this.textContent = visAfviste ? "Skjul afviste" : "Vis afviste";
+    tegn();
+  });
+
+  document.getElementById("toggleUdloebne").addEventListener("click", function () {
+    visUdloebne = !visUdloebne;
+    this.classList.toggle("aktiv", visUdloebne);
+    this.textContent = visUdloebne ? "Skjul udløbne" : "Vis udløbne";
     tegn();
   });
 

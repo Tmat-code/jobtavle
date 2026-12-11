@@ -152,7 +152,19 @@ app.get("/api/jobs", async (req, res) => {
                 skaev, rigtig_bane, skaev_note,
                 COALESCE(fundet_via,
                          COALESCE(kilde, 'jobindex') || ': ' ||
-                         COALESCE(bane, 'bred agent')) AS fundet_via
+                         COALESCE(bane, 'bred agent')) AS fundet_via,
+                frist, udloeb_tjekket,
+                -- Udloebet hvis: n8n's tjek fandt "Annoncen er udloebet"/404,
+                -- ELLER Jobnet-fristen er overskredet, ELLER (fallback) et
+                -- Jobindex-job er over 30 dage og ikke kunne tjekkes.
+                -- udloebet = false (tjekket og aktivt) slaar 30-dages-reglen.
+                CASE
+                  WHEN udloebet IS TRUE THEN 'tjekket'
+                  WHEN frist IS NOT NULL AND frist < date_trunc('day', now()) THEN 'frist'
+                  WHEN COALESCE(kilde, 'jobindex') = 'jobindex' AND udloebet IS NULL
+                       AND oprettet < now() - interval '30 days' THEN 'alder'
+                  ELSE NULL
+                END AS udloeb_grund
            FROM job_opslag
           ORDER BY oprettet DESC`
       );
@@ -166,6 +178,7 @@ app.get("/api/jobs", async (req, res) => {
         r.bred = false; r.kilde = "jobindex"; r.fundet_bane = r.bane;
         r.skaev = null; r.rigtig_bane = null; r.skaev_note = null;
         r.fundet_via = "jobindex: " + (r.bane || "bred agent");
+        r.frist = null; r.udloeb_tjekket = null; r.udloeb_grund = null;
       });
     }
     const jobs = result.rows.map((j) => {

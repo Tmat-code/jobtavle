@@ -146,6 +146,31 @@ er overblikket. Erstatter den gamle Jobtavle-artifact.
     NULL GROUP BY 1,2 ORDER BY 3 DESC;` viser hvilke feeds/soegeord der giver flest
     skaeve fund -> grundlag for at stramme soegeord (og facit for Claude-vurdering).
 
+- **Bid 10: frist + udloebne opslag.** FAERDIG.
+  - **Jobnet:** n8n-noden `Jobnet til raekker` gemmer `frist` (applicationDeadline;
+    '1900-01-01' = ingen frist -> NULL). Kortet viser "Frist 11. jan".
+  - **Jobindex:** RSS'en har ingen frist. Nyt n8n-workflow **"Udloebstjek Jobindex"**
+    (se nedenfor) aabner opslaget og leder efter "Annoncen er udløbet!" (404/410 =
+    slettet). Resultat i `udloebet` (true/false/NULL=ukendt) + `udloeb_tjekket`.
+  - **API:** `udloeb_grund` = 'tjekket' | 'frist' | 'alder' | NULL. 'alder' er
+    fallback: Jobindex-job > 30 dage som IKKE er tjekket (udloebet NULL). Et job der
+    er tjekket og aktivt (udloebet=false) faar ingen 30-dages-markering.
+  - **Tavle:** maerkat "Udløbet" / "Sandsynligvis udløbet" (hover = grund), kortet
+    nedtones. Udloebne skjules som standard bag ny knap **"Vis udløbne"**; taeller i
+    undertitlen. **Ansøgt og Til samtale skjules ALDRIG**, selvom de er udloebet.
+    Intet slettes.
+
+## Udloebstjek Jobindex (n8n) - reference
+Eget workflow (ikke i "Trigger jobindex"): Schedule `23 5 * * *` (n8n-tid) + manuel
+trigger -> `Find kandidater` (SQL: kilde jobindex, url /vis-job/, > 14 dage, ikke
+"ingen interesse", ikke skaev=irrelevant, ikke allerede udloebet, ikke tjekket de
+sidste 20 timer; LIMIT 100, laengst-ikke-tjekkede foerst) -> `Hent Jobindex-side`
+(HTTP GET, full response, text, never error, 2,5 s mellem kald) -> `Vurder udløb`
+(Code) -> `Gem udløbsstatus` (Postgres update, match paa id, auto-map).
+- Skaansomt: max 100 sidevisninger/dag. Jobindex' robots.txt har regler om /vis-job/
+  som ikke er gennemgaaet i detaljer - hold volumen lav.
+- Foerste koersel 11-12 (100 af 342 kandidater); resten tages de naeste dage.
+
 ## Teknik
 - Node + Express. `server.js` serverer `public/index.html` og to endpoints:
   - `GET /api/jobs` - laeser alle job fra Postgres (nu inkl. `id` og `raw_tekst`).
@@ -326,3 +351,6 @@ Haeng paa Schedule- og Manual-triggerne som de fire andre.
   Foerste backup testet OK (513 KB).
 - 2026-12-11: Bid 9 - "Skævt fund" (forkert kategori / passer slet ikke + note) og
   `fundet_via`. 5 nye kolonner (ALTER TABLE koert).
+- 2026-12-11: Bid 10 - frist (Jobnet) + udloebstjek (Jobindex, nyt n8n-workflow
+  "Udloebstjek Jobindex") + "Vis udløbne" paa tavlen. Kolonner `frist`, `udloebet`,
+  `udloeb_tjekket` (ALTER TABLE koert).
