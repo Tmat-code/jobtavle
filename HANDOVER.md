@@ -166,6 +166,23 @@ sidst sete (`$getWorkflowStaticData('global')`) -> ved nyt commit: POST
 (Bearer: Coolify API-token `n8n-deploy`). Push til `main` er live inden for ~3 min,
 uden manuelt Redeploy-klik. Kraever at repoet er **public** (ellers 404 fra GitHub).
 
+## Jobnet-feed (n8n) - reference
+Femte kilde ud over de fem Jobindex-RSS-feeds, i samme workflow ("Trigger jobindex"),
+som en separat gren fra Schedule- og Manual-triggerne (IKKE koblet paa Merge/digest):
+`Jobnet soegninger` (Code: 22 soegeord fordelt paa fm/indkoeb/hr/koordinator - samme
+ord som Jobindex-feedsene; HR har egne ord, da HR-RSS'en bruger kategori) ->
+`Jobnet soeg` (HTTP GET `https://jobnet.dk/bff/FindJob/Search`, header `x-csrf: 1`,
+postalCode 4320, kmRadius 50, 20 pr. soegning, nyeste foerst, 0,7 s mellem kald,
+fejl stopper ikke resten) -> `Jobnet til raekker` (Code: dedup paa jobAdId, titel =
+"titel, virksomhed" som Jobindex' format saa visningens repost-dedup virker paa tvaers,
+raw_tekst = HELE opslagsteksten renset for HTML, max 4000 tegn) -> `Gem Jobnet-job`
+(Postgres upsert, auto-map, match paa `jobindex_guid` = `jobnet-<jobAdId>`, kilde='jobnet').
+- API'et er UDOKUMENTERET (jobnet.dk's egen frontend bruger det). Kan aendres uden varsel.
+- **Score-skaevhed:** Jobnet-job scores paa hele opslaget, Jobindex-job kun paa
+  titel + RSS-uddrag. Jobnet-job faar derfor typisk hoejere score og flere falske
+  positive (fx en restaurantchef-stilling der naevner indkoeb). Kendt; Claude-vurdering
+  (koereplanens trin 5) er tænkt som loesningen.
+
 ## Database (reference)
 Tabel `job_opslag`. Relevante kolonner her: id (**UUID**, ikke heltal), bane,
 titel, virksomhed, url, oprettet, status, status_aendret, **bred** (boolean,
@@ -251,3 +268,8 @@ Haeng paa Schedule- og Manual-triggerne som de fire andre.
   bevaret urort. Ny kolonne `kilde` (default 'jobindex'). PGHOST-standard i
   server.js rettet. n8n koblet paa coolify-nettet. Mangler: PGPASSWORD i jobtavlen
   og n8n's Postgres-credential (host + password) - saettes af Torben.
+- 2026-12-11: **Jobnet som ny kilde.** Fire noder i n8n-workflowet "Trigger jobindex"
+  (se "Jobnet-feed"). Foerste koersel: 22 soegninger -> 260 unikke job (indkoeb 95,
+  fm 82, hr 50, koordinator 33). Tavlen viser nu 1142 job. Udgivet som version
+  "Jobnet-feed tilfoejet". API'et returnerer endnu ikke `kilde` - mulig opgave: maerkat
+  "Jobnet" paa kortet.
