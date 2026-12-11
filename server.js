@@ -140,9 +140,19 @@ app.get("/api/jobs", async (req, res) => {
     let result;
     try {
       result = await pool.query(
-        `SELECT id, bane, titel, virksomhed, url, oprettet, status, raw_tekst,
+        `SELECT id,
+                -- Torbens rettelse (rigtig_bane) vinder over den fundne bane.
+                -- 'oevrige' betyder: flyt til Øvrige-siden (bane = NULL).
+                CASE WHEN rigtig_bane = 'oevrige' THEN NULL
+                     ELSE COALESCE(rigtig_bane, bane) END AS bane,
+                bane AS fundet_bane,
+                titel, virksomhed, url, oprettet, status, raw_tekst,
                 COALESCE(bred, false) AS bred,
-                COALESCE(kilde, 'jobindex') AS kilde
+                COALESCE(kilde, 'jobindex') AS kilde,
+                skaev, rigtig_bane, skaev_note,
+                COALESCE(fundet_via,
+                         COALESCE(kilde, 'jobindex') || ': ' ||
+                         COALESCE(bane, 'bred agent')) AS fundet_via
            FROM job_opslag
           ORDER BY oprettet DESC`
       );
@@ -152,7 +162,11 @@ app.get("/api/jobs", async (req, res) => {
            FROM job_opslag
           ORDER BY oprettet DESC`
       );
-      result.rows.forEach((r) => { r.bred = false; r.kilde = "jobindex"; });
+      result.rows.forEach((r) => {
+        r.bred = false; r.kilde = "jobindex"; r.fundet_bane = r.bane;
+        r.skaev = null; r.rigtig_bane = null; r.skaev_note = null;
+        r.fundet_via = "jobindex: " + (r.bane || "bred agent");
+      });
     }
     const jobs = result.rows.map((j) => {
       const r = beregnScore(j);
@@ -194,6 +208,51 @@ app.post("/api/jobs/:id/status", async (req, res) => {
     res.json({ ok: true, job: result.rows[0] });
   } catch (err) {
     console.error("DB-fejl (status):", err.message);
+    res.status(500).json({ ok: false, error: err.message });
+  }
+});
+
+// "Skævt fund": Torbens feedback paa SYSTEMETS fejl, adskilt fra status.
+// Body: { skaev: "forkert_bane" | "irrelevant" | null, rigtig_bane, note }
+// skaev = null fjerner markeringen igen. rigtig_bane bruges kun ved
+// forkert_bane og overskrives aldrig af n8n (n8n skriver kun i 'bane').
+const SKAEV_TYPER = ["forkert_bane", "irrelevant"];
+const RIGTIGE_BANER = ["fm", "indkøb", "hr", "koordinator", "oevrige"];
+
+app.post("/api/jobs/:id/skaev", async (req, res) => {
+  const id = String(req.params.id || "");
+  const b = req.body || {};
+  const skaev = b.skaev == null || b.skaev === "" ? null : String(b.skaev);
+  let rigtig = b.rigtig_bane == null || b.rigtig_bane === "" ? null : String(b.rigtig_bane);
+  let note = b.note == null ? null : String(b.note).trim().slice(0, 500) || null;
+
+  if (!UUID_RE.test(id)) {
+    return res.status(400).json({ ok: false, error: "Ugyldigt job-id" });
+  }
+  if (skaev !== null && !SKAEV_TYPER.includes(skaev)) {
+    return res.status(400).json({ ok: false, error: "Ugyldig markering" });
+  }
+  if (skaev === "forkert_bane" && !RIGTIGE_BANER.includes(rigtig)) {
+    return res.status(400).json({ ok: false, error: "Vaelg den rigtige kategori" });
+  }
+  if (skaev !== "forkert_bane") rigtig = null;
+  if (skaev === null) note = null;
+
+  try {
+    const result = await pool.query(
+      `UPDATE job_opslag
+          SET skaev = $1, rigtig_bane = $2, skaev_note = $3,
+              skaev_tid = CASE WHEN $1::text IS NULL THEN NULL ELSE now() END
+        WHERE id = $4
+      RETURNING id, skaev, rigtig_bane, skaev_note`,
+      [skaev, rigtig, note, id]
+    );
+    if (result.rowCount === 0) {
+      return res.status(404).json({ ok: false, error: "Job ikke fundet" });
+    }
+    res.json({ ok: true, job: result.rows[0] });
+  } catch (err) {
+    console.error("DB-fejl (skaev):", err.message);
     res.status(500).json({ ok: false, error: err.message });
   }
 });

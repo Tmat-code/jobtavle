@@ -124,6 +124,28 @@ er overblikket. Erstatter den gamle Jobtavle-artifact.
   baner"-siden (skjules paa Øvrige, hvor job ikke har bane). Kombinerer med
   kildefilter, sortering og "Vis afviste". Filtreres foer repost-dedup.
 
+- **Bid 9: "Skævt fund" + fundet_via.** FAERDIG. Feedback paa SYSTEMETS fejl,
+  bevidst ADSKILT fra status (status = Torbens proces; "ingen interesse" kan ogsaa
+  betyde "passer, men gider ikke"). Knap "⚑ Skævt fund" paa hvert kort aabner et
+  lille panel (ingen browser-dialoger): *Forkert kategori -> [FM/Indkøb/HR/
+  Koordinator/Øvrige]* eller *Passer slet ikke til mig*, plus valgfri note.
+  Panelet viser ogsaa "Fundet via" (hvilket feed/soegeord fandt jobbet).
+  - Nye kolonner: `skaev` ('forkert_bane' | 'irrelevant' | NULL), `rigtig_bane`
+    (fm/indkøb/hr/koordinator/oevrige), `skaev_note`, `skaev_tid`, `fundet_via`.
+  - **Rettet kategori overlever n8n:** n8n skriver kun i `bane`; visningen bruger
+    `COALESCE(rigtig_bane, bane)` ('oevrige' -> NULL -> Øvrige-siden). Kortet faar
+    maerkatet "⚑ Flyttet fra <fundet bane>".
+  - "Passer slet ikke" skjules ligesom afviste (samme "Vis afviste"-knap) og faar
+    maerkatet "⚑ Skævt fund". "Fjern markering" i panelet fortryder.
+  - Endpoint: `POST /api/jobs/:id/skaev` body `{skaev, rigtig_bane, note}`
+    (skaev=null fjerner). Validerer type, bane og UUID; note max 500 tegn.
+  - `fundet_via`: Jobnet-noden gemmer "jobnet: <soegeord>". For Jobindex-job er
+    kolonnen tom og API'et udleder "jobindex: <bane>" / "jobindex: bred agent"
+    (hver RSS-feed svarer 1:1 til en bane).
+  - **Brug:** `SELECT fundet_via, skaev, count(*) FROM job_opslag WHERE skaev IS NOT
+    NULL GROUP BY 1,2 ORDER BY 3 DESC;` viser hvilke feeds/soegeord der giver flest
+    skaeve fund -> grundlag for at stramme soegeord (og facit for Claude-vurdering).
+
 ## Teknik
 - Node + Express. `server.js` serverer `public/index.html` og to endpoints:
   - `GET /api/jobs` - laeser alle job fra Postgres (nu inkl. `id` og `raw_tekst`).
@@ -296,3 +318,11 @@ Haeng paa Schedule- og Manual-triggerne som de fire andre.
   jobnet.dk/find-job/<id>, som ikke findes for dem. Code-noden `Jobnet til raekker`
   bruger nu `jobAdUrl` naar `isExternal`. Grenen koert igen (upsert opdaterede url),
   udgivet som "Jobnet: eksterne opslag linker til arbejdsgiveren". Begge linktyper testet.
+- 2026-12-11: Jobnet-filter: kun job hvor soegeordet (ordstammer) staar i titel eller
+  Jobnets `occupation`. Maalt: flere ord gav 0/20 praecise (workplace/supplier/vendor/
+  category manager, recruiter). 260 -> 93 Jobnet-job; 260 gamle Jobnet-raekker med
+  status 'ny' slettet (backup taget foerst) og grenen koert igen.
+- 2026-12-11: Daglig backup af databasen i Coolify (17 3 * * * UTC, lokalt paa Pixa).
+  Foerste backup testet OK (513 KB).
+- 2026-12-11: Bid 9 - "Skævt fund" (forkert kategori / passer slet ikke + note) og
+  `fundet_via`. 5 nye kolonner (ALTER TABLE koert).

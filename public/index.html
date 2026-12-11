@@ -232,6 +232,41 @@
   .byg-cv-btn:hover { background: #9e4728; border-color: #9e4728; }
   .byg-cv-btn:active { transform: translateY(1px); }
 
+  /* "Skævt fund": flag-knap, maerkat og lille panel under kortet */
+  .skaev-btn {
+    font-size: 12px; font-family: inherit;
+    border: 1px solid var(--line); background: var(--bg); color: var(--muted);
+    border-radius: 8px; padding: 2px 8px; cursor: pointer; white-space: nowrap;
+  }
+  .skaev-btn:hover { border-color: #a23e2a; color: #a23e2a; }
+  .skaev-btn.markeret { border-color: #a23e2a; color: #a23e2a; background: #f8e7e2; }
+  .skaev-tag {
+    display: inline-block; font-size: 11px; font-weight: 600;
+    color: #a23e2a; background: #f8e7e2;
+    padding: 0 7px; border-radius: 999px; margin-right: 6px;
+  }
+  .job:has(.skaev-panel) { flex-wrap: wrap; }
+  .skaev-panel {
+    flex-basis: 100%;
+    margin-top: 8px; padding: 10px 12px;
+    border-top: 1px dashed var(--line);
+    font-size: 13px; color: var(--ink);
+    display: flex; flex-wrap: wrap; gap: 8px; align-items: center;
+  }
+  .skaev-panel .via { flex-basis: 100%; color: var(--muted); font-size: 12px; }
+  .skaev-panel label { display: inline-flex; align-items: center; gap: 4px; cursor: pointer; }
+  .skaev-panel select, .skaev-panel input[type=text] {
+    font-size: 12px; font-family: inherit; border: 1px solid var(--line);
+    border-radius: 8px; padding: 3px 6px; background: var(--bg); color: var(--ink);
+  }
+  .skaev-panel input[type=text] { flex: 1 1 220px; }
+  .skaev-panel button {
+    font-size: 12px; font-family: inherit; border-radius: 8px; padding: 3px 10px;
+    cursor: pointer; border: 1px solid var(--line); background: var(--bg); color: var(--ink);
+  }
+  .skaev-panel button.gem { background: #a23e2a; border-color: #a23e2a; color: #fff; }
+  .skaev-panel .fejl { color: #a23e2a; flex-basis: 100%; }
+
   /* lille bekraeftelse nederst */
   .toast {
     position: fixed;
@@ -542,8 +577,14 @@
     const kildeTag = kilde !== "jobindex"
       ? '<span class="kilde-tag">' + esc(KILDE_NAVN[kilde] || kilde) + "</span>"
       : "";
-    const metaHtml = (baneTag || kildeTag || metaBits)
-      ? '<div class="job-meta">' + baneTag + kildeTag + esc(metaBits) + "</div>"
+    let skaevTag = "";
+    if (j.skaev === "irrelevant") skaevTag = '<span class="skaev-tag">⚑ Skævt fund</span>';
+    else if (j.skaev === "forkert_bane") {
+      skaevTag = '<span class="skaev-tag">⚑ Flyttet fra ' +
+        esc(BANE_NAVN[j.fundet_bane] || (j.fundet_bane ? j.fundet_bane : "Øvrige")) + "</span>";
+    }
+    const metaHtml = (baneTag || kildeTag || skaevTag || metaBits)
+      ? '<div class="job-meta">' + baneTag + kildeTag + skaevTag + esc(metaBits) + "</div>"
       : "";
 
     const wrap = document.createElement("div");
@@ -570,6 +611,8 @@
       (visBadge ? '<span class="status-badge" data-status="' + status + '">' + STATUS_TEKST[status] + "</span>" : "") +
       '<select class="status-vaelger">' + optioner + "</select>" +
       '<button class="byg-cv-btn" type="button">Byg CV</button>' +
+      '<button class="skaev-btn' + (j.skaev ? " markeret" : "") + '" type="button" title="Fundet via: ' +
+        esc(j.fundet_via || "") + '">⚑ Skævt fund</button>' +
       "</div>";
 
     wrap.innerHTML = prik + '<div class="job-venstre">' + venstre + "</div>" + hoejre;
@@ -580,7 +623,71 @@
     const bygBtn = wrap.querySelector("button.byg-cv-btn");
     bygBtn.addEventListener("click", () => bygCV(j, bygBtn));
 
+    const skaevBtn = wrap.querySelector("button.skaev-btn");
+    skaevBtn.addEventListener("click", () => toggleSkaevPanel(j, wrap));
+
     return wrap;
+  }
+
+  // "Skævt fund"-panel. Feedback paa SYSTEMETS fejl (forkert kategori /
+  // passer slet ikke), adskilt fra status. Bruges senere til at stramme
+  // soegeord og som facit for Claude-vurderingen. Ingen browser-dialoger.
+  function toggleSkaevPanel(j, wrap) {
+    const gammel = wrap.querySelector(".skaev-panel");
+    if (gammel) { gammel.remove(); return; }
+    const p = document.createElement("div");
+    p.className = "skaev-panel";
+    const valgBane = ["fm", "indkøb", "hr", "koordinator", "oevrige"].map((b) => {
+      const navn = b === "oevrige" ? "Øvrige" : BANE_NAVN[b];
+      const sel = (j.rigtig_bane || "") === b ? " selected" : "";
+      return '<option value="' + b + '"' + sel + ">" + navn + "</option>";
+    }).join("");
+    const type = j.skaev || "forkert_bane";
+    p.innerHTML =
+      '<div class="via">Fundet via: <strong>' + esc(j.fundet_via || "ukendt") + "</strong>" +
+        (j.fundet_bane ? " · lagt under " + esc(BANE_NAVN[j.fundet_bane] || j.fundet_bane) : " · Øvrige") + "</div>" +
+      '<label><input type="radio" name="t-' + j.id + '" value="forkert_bane"' + (type === "forkert_bane" ? " checked" : "") + "> Forkert kategori, hører til:</label>" +
+      '<select class="rigtig">' + valgBane + "</select>" +
+      '<label><input type="radio" name="t-' + j.id + '" value="irrelevant"' + (type === "irrelevant" ? " checked" : "") + "> Passer slet ikke til mig</label>" +
+      '<input type="text" class="note" maxlength="500" placeholder="Kort note (valgfri), fx: elektronik, ikke indkøb" value="' + esc(j.skaev_note || "") + '">' +
+      '<button type="button" class="gem">Gem</button>' +
+      (j.skaev ? '<button type="button" class="fjern">Fjern markering</button>' : "") +
+      '<button type="button" class="luk">Luk</button>' +
+      '<div class="fejl"></div>';
+    wrap.appendChild(p);
+    p.querySelector(".luk").addEventListener("click", () => p.remove());
+    p.querySelector(".gem").addEventListener("click", () => {
+      const t = p.querySelector('input[type=radio]:checked').value;
+      gemSkaev(j, {
+        skaev: t,
+        rigtig_bane: t === "forkert_bane" ? p.querySelector("select.rigtig").value : null,
+        note: p.querySelector("input.note").value,
+      }, p);
+    });
+    const fjern = p.querySelector(".fjern");
+    if (fjern) fjern.addEventListener("click", () => gemSkaev(j, { skaev: null }, p));
+  }
+
+  async function gemSkaev(j, body, panel) {
+    panel.querySelectorAll("button").forEach((b) => (b.disabled = true));
+    try {
+      const r = await fetch("/api/jobs/" + j.id + "/skaev", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      });
+      const data = await r.json();
+      if (!data.ok) throw new Error(data.error || "ukendt fejl");
+      // Opdatér lokal kopi: bane foelger rettelsen ligesom paa serveren.
+      j.skaev = data.job.skaev;
+      j.rigtig_bane = data.job.rigtig_bane;
+      j.skaev_note = data.job.skaev_note;
+      j.bane = j.rigtig_bane === "oevrige" ? null : (j.rigtig_bane || j.fundet_bane);
+      tegn();
+    } catch (e) {
+      panel.querySelectorAll("button").forEach((b) => (b.disabled = false));
+      panel.querySelector(".fejl").textContent = "Kunne ikke gemme: " + e.message;
+    }
   }
 
   // Normaliserer en titel saa reposts matcher originalen: lowercase, fjern
@@ -636,10 +743,10 @@
     );
 
     // Afviste skjules medmindre knappen er slaaet til.
-    const synlige = paaSiden.filter(
-      (j) => visAfviste || (j.status || "ny") !== "ingen interesse"
-    );
-    const antalAfviste = paaSiden.filter((j) => (j.status || "ny") === "ingen interesse").length;
+    // "Skævt fund: passer slet ikke" skjules ligesom afviste (samme knap).
+    const erSkjult = (j) => (j.status || "ny") === "ingen interesse" || j.skaev === "irrelevant";
+    const synlige = paaSiden.filter((j) => visAfviste || !erSkjult(j));
+    const antalAfviste = paaSiden.filter(erSkjult).length;
 
     sub.textContent =
       synlige.length + " job" + (antalAfviste ? "  ·  " + antalAfviste + " afvist" : "");
