@@ -132,8 +132,8 @@ function beregnScore(job) {
 app.use(express.static(path.join(__dirname, "public")));
 
 // Henter alle job, nyeste foerst. Hvert job faar en match-score med.
-// Henter ogsaa 'bred' (markerer job fundet af den brede agent). Hvis kolonnen
-// endnu ikke findes (foer ALTER TABLE er koert), falder vi tilbage uden den,
+// Henter ogsaa 'bred' (markerer job fundet af den brede agent) og 'kilde'
+// (jobindex/jobnet). Hvis kolonnerne endnu ikke findes (foer ALTER TABLE er koert), falder vi tilbage uden den,
 // saa tavlen ikke crasher i mellemtiden.
 app.get("/api/jobs", async (req, res) => {
   try {
@@ -141,7 +141,8 @@ app.get("/api/jobs", async (req, res) => {
     try {
       result = await pool.query(
         `SELECT id, bane, titel, virksomhed, url, oprettet, status, raw_tekst,
-                COALESCE(bred, false) AS bred
+                COALESCE(bred, false) AS bred,
+                COALESCE(kilde, 'jobindex') AS kilde
            FROM job_opslag
           ORDER BY oprettet DESC`
       );
@@ -151,7 +152,7 @@ app.get("/api/jobs", async (req, res) => {
            FROM job_opslag
           ORDER BY oprettet DESC`
       );
-      result.rows.forEach((r) => { r.bred = false; });
+      result.rows.forEach((r) => { r.bred = false; r.kilde = "jobindex"; });
     }
     const jobs = result.rows.map((j) => {
       const r = beregnScore(j);

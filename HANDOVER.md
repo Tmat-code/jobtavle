@@ -110,6 +110,15 @@ er overblikket. Erstatter den gamle Jobtavle-artifact.
   - **Grænse:** kan i sjaeldne tilfaelde skjule et aegte nyt job med identisk
     titel (falsk positiv). Lav risiko, da titler oftest har firmanavnet i sig.
 
+- **Bid 7: kilde-maerkat + kildefilter.** FAERDIG. `GET /api/jobs` returnerer
+  `kilde` (COALESCE til 'jobindex'). Job fra andre kilder end Jobindex faar et
+  okkerfarvet maerkat ("Jobnet") i meta-linjen; Jobindex-job faar intet (standard,
+  undgaar stoej). Ny knapgruppe oeverst: **Alle kilder / Jobindex / Jobnet**.
+  Filteret virker paa begge sider og sammen med sortering og "Vis afviste".
+  Filtreres FOER repost-dedup, saa "Jobnet" viser alle Jobnet-job, mens "Alle"
+  samler samme job fra begge kilder til ét kort (+N genopslag).
+  `KILDE_NAVN` i index.html har ogsaa 'linkedin' klar til senere.
+
 ## Teknik
 - Node + Express. `server.js` serverer `public/index.html` og to endpoints:
   - `GET /api/jobs` - laeser alle job fra Postgres (nu inkl. `id` og `raw_tekst`).
@@ -271,5 +280,6 @@ Haeng paa Schedule- og Manual-triggerne som de fire andre.
 - 2026-12-11: **Jobnet som ny kilde.** Fire noder i n8n-workflowet "Trigger jobindex"
   (se "Jobnet-feed"). Foerste koersel: 22 soegninger -> 260 unikke job (indkoeb 95,
   fm 82, hr 50, koordinator 33). Tavlen viser nu 1142 job. Udgivet som version
-  "Jobnet-feed tilfoejet". API'et returnerer endnu ikke `kilde` - mulig opgave: maerkat
-  "Jobnet" paa kortet.
+  "Jobnet-feed tilfoejet".
+- 2026-12-11: Bid 7 - kilde-maerkat ("Jobnet") paa kortet + kildefilter (Alle kilder /
+  Jobindex / Jobnet) oeverst. /api/jobs returnerer `kilde`.

@@ -150,6 +150,17 @@
     border-radius: 999px;
     margin-right: 6px;
   }
+  /* kilde-maerkat: vises kun paa job der IKKE er fra Jobindex (fx Jobnet) */
+  .kilde-tag {
+    display: inline-block;
+    font-size: 11px;
+    font-weight: 600;
+    color: #8a5a00;
+    background: #fbefd6;
+    padding: 0 7px;
+    border-radius: 999px;
+    margin-right: 6px;
+  }
   /* signal-linje: score + hvilke ord den bygger paa */
   .signal {
     margin-top: 5px;
@@ -285,6 +296,11 @@
         <button class="sort-btn aktiv" data-sort="nyeste" type="button">Nyeste først</button>
         <button class="sort-btn" data-sort="match" type="button">Bedste match først</button>
       </div>
+      <div class="sorter" id="kilder">
+        <button class="sort-btn aktiv" data-kilde="alle" type="button">Alle kilder</button>
+        <button class="sort-btn" data-kilde="jobindex" type="button">Jobindex</button>
+        <button class="sort-btn" data-kilde="jobnet" type="button">Jobnet</button>
+      </div>
       <button class="toggle-afviste" id="toggleAfviste" type="button">Vis afviste</button>
     </div>
   </header>
@@ -319,6 +335,9 @@
   let visAfviste = false;
   let sorterMode = "nyeste"; // "nyeste" (som hidtil) eller "match"
   let sideMode = "baner";    // "baner" (de fire) eller "oevrige" (brede fund)
+  let kildeMode = "alle";    // "alle", "jobindex" eller "jobnet"
+
+  const KILDE_NAVN = { jobindex: "Jobindex", jobnet: "Jobnet", linkedin: "LinkedIn" };
 
   // Oversaetter score til et niveau for prik-farven. Taersklerne er lette at
   // justere her.
@@ -511,8 +530,12 @@
     const baneTag = visBane
       ? '<span class="bane-tag">' + esc(BANE_NAVN[j.bane] || j.bane || "") + "</span>"
       : "";
-    const metaHtml = (baneTag || metaBits)
-      ? '<div class="job-meta">' + baneTag + esc(metaBits) + "</div>"
+    const kilde = j.kilde || "jobindex";
+    const kildeTag = kilde !== "jobindex"
+      ? '<span class="kilde-tag">' + esc(KILDE_NAVN[kilde] || kilde) + "</span>"
+      : "";
+    const metaHtml = (baneTag || kildeTag || metaBits)
+      ? '<div class="job-meta">' + baneTag + kildeTag + esc(metaBits) + "</div>"
       : "";
 
     const wrap = document.createElement("div");
@@ -596,7 +619,8 @@
     // Dedup reposts (samme titel) bagefter, saa kun én version vises.
     const paaSiden = dedupTitel(
       alleJobs.filter((j) =>
-        sideMode === "oevrige" ? !FOKUSEREDE.includes(j.bane) : FOKUSEREDE.includes(j.bane)
+        (sideMode === "oevrige" ? !FOKUSEREDE.includes(j.bane) : FOKUSEREDE.includes(j.bane)) &&
+        (kildeMode === "alle" || (j.kilde || "jobindex") === kildeMode)
       )
     );
 
@@ -711,6 +735,14 @@
     if (!btn) return;
     sideMode = btn.getAttribute("data-side");
     this.querySelectorAll(".side-btn").forEach((b) => b.classList.toggle("aktiv", b === btn));
+    tegn();
+  });
+
+  document.getElementById("kilder").addEventListener("click", function (e) {
+    const btn = e.target.closest(".sort-btn");
+    if (!btn) return;
+    kildeMode = btn.getAttribute("data-kilde");
+    this.querySelectorAll(".sort-btn").forEach((b) => b.classList.toggle("aktiv", b === btn));
     tegn();
   });
 
