@@ -389,8 +389,10 @@
     frist: "Ansøgningsfristen er overskredet",
     alder: "Over 30 dage gammelt og ikke tjekket - sandsynligvis udløbet",
   };
-  // Job i gang (ansøgt / til samtale) skjules aldrig, selv naar de er udloebet.
-  const erIGang = (j) => ["ansøgt", "til samtale"].includes(j.status || "ny");
+  // Kun urørte job (status "ny") skjules naar de er udloebet. Har Torben sat en
+  // status (interesseret, ansøgt, til samtale), bestemmer han selv - de forbliver
+  // synlige med maerkatet "Udløbet". (Torbens valg 11-12-2026.)
+  const erIGang = (j) => (j.status || "ny") !== "ny";
   let sorterMode = "nyeste"; // "nyeste" (som hidtil) eller "match"
   let sideMode = "baner";    // "baner" (de fire) eller "oevrige" (brede fund)
   let kildeMode = "alle";    // "alle", "jobindex" eller "jobnet"

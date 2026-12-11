@@ -157,19 +157,25 @@ er overblikket. Erstatter den gamle Jobtavle-artifact.
     er tjekket og aktivt (udloebet=false) faar ingen 30-dages-markering.
   - **Tavle:** maerkat "Udløbet" / "Sandsynligvis udløbet" (hover = grund), kortet
     nedtones. Udloebne skjules som standard bag ny knap **"Vis udløbne"**; taeller i
-    undertitlen. **Ansøgt og Til samtale skjules ALDRIG**, selvom de er udloebet.
+    undertitlen. **Kun job med status "ny" skjules** - har Torben sat en status
+    (interesseret/ansøgt/til samtale), forbliver jobbet synligt med maerkatet.
     Intet slettes.
 
 ## Udloebstjek Jobindex (n8n) - reference
-Eget workflow (ikke i "Trigger jobindex"): Schedule `23 5 * * *` (n8n-tid) + manuel
-trigger -> `Find kandidater` (SQL: kilde jobindex, url /vis-job/, > 14 dage, ikke
-"ingen interesse", ikke skaev=irrelevant, ikke allerede udloebet, ikke tjekket de
-sidste 20 timer; LIMIT 100, laengst-ikke-tjekkede foerst) -> `Hent Jobindex-side`
-(HTTP GET, full response, text, never error, 2,5 s mellem kald) -> `Vurder udløb`
-(Code) -> `Gem udløbsstatus` (Postgres update, match paa id, auto-map).
-- Skaansomt: max 100 sidevisninger/dag. Jobindex' robots.txt har regler om /vis-job/
-  som ikke er gennemgaaet i detaljer - hold volumen lav.
-- Foerste koersel 11-12 (100 af 342 kandidater); resten tages de naeste dage.
+Eget workflow "Udloebstjek Jobindex" (ikke i "Trigger jobindex"). **Torbens valg
+11-12-2026: kun én gang om maaneden, og kun job han ikke har sat status paa.**
+Schedule `23 5 1 * *` (den 1. kl. 05:23, n8n-tid) + manuel trigger ->
+`Find kandidater` (SQL: kilde jobindex, url /vis-job/, > 14 dage, status = 'ny',
+skaev IS NULL, ikke allerede udloebet, ikke tjekket de sidste 25 dage; LIMIT 400,
+laengst-ikke-tjekkede foerst) -> `Hent Jobindex-side` (HTTP GET, full response,
+text, never error, **4 s** mellem kald) -> `Vurder udløb` (Code: "Annoncen er
+udløbet!" eller 404/410) -> `Gem udløbsstatus` (Postgres update, match paa id).
+- **Hvorfor skaansomt:** Blokerer Jobindex Pixas IP, stopper ogsaa RSS-feedsene og
+  "Byg CV" (samme IP). Jobindex' robots.txt har regler om /vis-job/ som ikke er
+  gennemgaaet i detaljer. Hold volumen lav - ikke dagligt.
+- Foerste (manuelle) koersel 11-12: 100 tjekket, 69 udloebet, heraf 38 under 30
+  dage gamle (30-dages-reglen alene ville overse mange).
+- Mellem koerslerne daekker 30-dages-reglen ('alder') de utjekkede.
 
 ## Teknik
 - Node + Express. `server.js` serverer `public/index.html` og to endpoints:
@@ -354,3 +360,6 @@ Haeng paa Schedule- og Manual-triggerne som de fire andre.
 - 2026-12-11: Bid 10 - frist (Jobnet) + udloebstjek (Jobindex, nyt n8n-workflow
   "Udloebstjek Jobindex") + "Vis udløbne" paa tavlen. Kolonner `frist`, `udloebet`,
   `udloeb_tjekket` (ALTER TABLE koert).
+- 2026-12-11: Udloebstjekket aendret efter Torbens valg: maanedligt (den 1.), kun
+  status 'ny' og ikke skaeve fund, 4 s mellem kald. Workflow udgivet/aktivt. Tavlen
+  skjuler nu kun udloebne job med status 'ny'.
