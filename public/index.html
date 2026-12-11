@@ -586,7 +586,13 @@
     const niveau = scoreNiveau(j.score);
     const visBadge = status !== "ny";
 
-    const dubletTekst = j._dubletter > 0 ? "+" + j._dubletter + " genopslag" : "";
+    let dubletTekst = "";
+    if (j._dubletter > 0) {
+      const andre = [...(j._kilder || [])].filter((k) => k !== (j.kilde || "jobindex"));
+      dubletTekst = andre.length
+        ? "også på " + andre.map((k) => KILDE_NAVN[k] || k).join(", ")
+        : "+" + j._dubletter + " genopslag";
+    }
     const fristTekst = j.frist ? "Frist " + fmtDato(j.frist) : "";
     const metaBits = [j.virksomhed, fmtDato(j.oprettet), fristTekst, dubletTekst].filter(Boolean).join(" · ");
     const baneTag = visBane
@@ -606,8 +612,12 @@
       ? '<span class="udloeb-tag" title="' + esc(UDLOEB_TEKST[j.udloeb_grund] || "") + '">' +
         (j.udloeb_grund === "alder" ? "Sandsynligvis udløbet" : "Udløbet") + "</span>"
       : "";
-    const metaHtml = (baneTag || kildeTag || skaevTag || udloebTag || metaBits)
-      ? '<div class="job-meta">' + baneTag + kildeTag + skaevTag + udloebTag + esc(metaBits) + "</div>"
+    const udelukTag = j.udelukket
+      ? '<span class="skaev-tag" title="Skjult automatisk (udelukkelseslisten i server.js)">Udelukket: ' +
+        esc(j.udelukket.join(", ")) + "</span>"
+      : "";
+    const metaHtml = (baneTag || kildeTag || skaevTag || udloebTag || udelukTag || metaBits)
+      ? '<div class="job-meta">' + baneTag + kildeTag + skaevTag + udloebTag + udelukTag + esc(metaBits) + "</div>"
       : "";
 
     const wrap = document.createElement("div");
@@ -713,39 +723,67 @@
     }
   }
 
-  // Normaliserer en titel saa reposts matcher originalen: lowercase, fjern
-  // "Genopslag:"-forstavelse (Jobindex skriver den selv), kollaps mellemrum.
-  function normTitel(t) {
-    return String(t || "")
-      .toLowerCase()
-      .replace(/^\s*genopslag:\s*/i, "")
-      .replace(/\s+/g, " ")
-      .trim();
+  // Samler DUBLETTER paa tvaers af kilder, baner og sider - et job skal kun staa
+  // ét sted (Torbens ønske 11-12-2026). Kørt paa ALLE job foer filtrene.
+  // Noegle = titel uden ", Firma"-endelsen (normaliseret). Firmanavne staves
+  // forskelligt paa Jobindex og Jobnet (fx "Greve Kommune" vs "Stab for Økonomi
+  // og Indkøb"), saa lange titler (>= 4 ord) samles alene paa titlen. Korte titler
+  // ("Strategisk indkøber") findes hos flere firmaer -> kraever ogsaa samme foerste
+  // firmaord. Reposts ("Genopslag:") samles ogsaa. Intet slettes - de andre skjules.
+  // Vinder: har status > har skævt-markering > ligger i en bane > Jobindex > nyest.
+  function delTitel(t) {
+    const s = String(t || "");
+    const i = s.lastIndexOf(", ");
+    return i > 0 ? [s.slice(0, i), s.slice(i + 2)] : [s, ""];
   }
-
-  // Samler job med samme titel (reposts) og viser kun ÉN pr. titel. Intet
-  // slettes - de andre skjules bare. En markeret dublet (status != ny) vinder,
-  // saa et job man fx har afvist ikke dukker op igen som "nyt"; ellers vises
-  // det nyeste. _dubletter tæller hvor mange der blev skjult.
-  function dedupTitel(jobs) {
+  function normTekst(t) {
+    return String(t || "").toLowerCase()
+      .replace(/^\s*genopslag:\s*/i, "")
+      .replace(/[–—-]/g, " ")
+      .replace(/[^a-z0-9æøå ]/g, " ")
+      .replace(/\s+/g, " ").trim();
+  }
+  function foersteFirmaord(f) {
+    return normTekst(f).replace(/\b(a s|aps|as|i s|danmark|denmark|group|koncern|the)\b/g, "")
+      .replace(/\s+/g, " ").trim().split(" ")[0] || "";
+  }
+  function dubletNoegle(j) {
+    const [titel, firma] = delTitel(j.titel);
+    const t = normTekst(titel);
+    if (!t) return null;
+    return t.split(" ").length >= 4 ? "t:" + t : "tf:" + t + "|" + foersteFirmaord(firma);
+  }
+  function vinderRang(j) {
+    return [
+      (j.status || "ny") !== "ny" ? 0 : 1,
+      j.skaev ? 0 : 1,
+      FOKUSEREDE.includes(j.bane) ? 0 : 1,
+      (j.kilde || "jobindex") === "jobindex" ? 0 : 1,
+      -new Date(j.oprettet).getTime(),
+    ];
+  }
+  function grupperDubletter(jobs) {
     const grupper = new Map();
-    const unikke = [];
     for (const j of jobs) {
-      j._dubletter = 0;
-      const key = normTitel(j.titel);
-      if (!key) { unikke.push(j); continue; }
-      if (!grupper.has(key)) grupper.set(key, []);
-      grupper.get(key).push(j);
+      j._skjultDublet = false; j._dubletter = 0;
+      j._kilder = new Set([j.kilde || "jobindex"]);
+      const k = dubletNoegle(j);
+      if (!k) continue;
+      if (!grupper.has(k)) grupper.set(k, []);
+      grupper.get(k).push(j);
     }
-    for (const gruppe of grupper.values()) {
-      const markerede = gruppe.filter((j) => (j.status || "ny") !== "ny");
-      const valgt = (markerede.length ? markerede : gruppe)
-        .slice()
-        .sort((a, b) => new Date(b.oprettet) - new Date(a.oprettet))[0];
-      valgt._dubletter = gruppe.length - 1;
-      unikke.push(valgt);
+    for (const g of grupper.values()) {
+      if (g.length < 2) continue;
+      g.sort((a, b) => {
+        const ra = vinderRang(a), rb = vinderRang(b);
+        for (let i = 0; i < ra.length; i++) if (ra[i] !== rb[i]) return ra[i] - rb[i];
+        return 0;
+      });
+      const vinder = g[0];
+      vinder._dubletter = g.length - 1;
+      vinder._kilder = new Set(g.map((x) => x.kilde || "jobindex"));
+      for (const x of g.slice(1)) x._skjultDublet = true;
     }
-    return unikke;
   }
 
   function tegn() {
@@ -756,18 +794,20 @@
     main.innerHTML = "";
 
     // Filtrér til den aktive side: "baner" = de fire skarpe, "oevrige" = alt andet.
-    // Dedup reposts (samme titel) bagefter, saa kun én version vises.
-    const paaSiden = dedupTitel(
-      alleJobs.filter((j) =>
+    // Dubletter (samme job paa flere kilder/baner/reposts) er samlet foerst.
+    grupperDubletter(alleJobs);
+    const paaSiden = (
+      alleJobs.filter((j) => !j._skjultDublet &&
         (sideMode === "oevrige" ? !FOKUSEREDE.includes(j.bane) : FOKUSEREDE.includes(j.bane)) &&
-        (kildeMode === "alle" || (j.kilde || "jobindex") === kildeMode) &&
+        (kildeMode === "alle" || j._kilder.has(kildeMode)) &&
         (sideMode === "oevrige" || baneMode === "alle" || j.bane === baneMode)
       )
     );
 
     // Afviste skjules medmindre knappen er slaaet til.
     // "Skævt fund: passer slet ikke" skjules ligesom afviste (samme knap).
-    const erSkjult = (j) => (j.status || "ny") === "ingen interesse" || j.skaev === "irrelevant";
+    const erSkjult = (j) => (j.status || "ny") === "ingen interesse" || j.skaev === "irrelevant" ||
+      (!!j.udelukket && (j.status || "ny") === "ny");
     const erUdloebet = (j) => !!j.udloeb_grund && !erIGang(j);
     const synlige = paaSiden.filter(
       (j) => (visAfviste || !erSkjult(j)) && (visUdloebne || !erUdloebet(j))

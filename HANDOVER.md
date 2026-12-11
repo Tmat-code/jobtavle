@@ -191,6 +191,28 @@ opslag fra perioden skubbet ud af side 1 og aldrig hentet.
 - **Pas paa:** upsert overskriver `bane` paa eksisterende job der optraeder i
   feedene. Tag backup foer, og saet evt. eksisterende jobs bane tilbage bagefter.
 
+- **Bid 11: dubletter paa tvaers + udelukkelsesliste.** FAERDIG. Erstatter Bid 6.
+  - **Ét job ét sted** (Torbens ønske): `grupperDubletter()` i index.html koerer paa
+    ALLE job foer filtrene, saa samme job ikke staar paa baade Jobindex og Jobnet,
+    i to baner eller paa baade Mine baner og Øvrige. Noegle = titel uden ", Firma"
+    (normaliseret). Firmanavne staves forskelligt paa tvaers af kilder (fx "Greve
+    Kommune" vs "Stab for Økonomi og Indkøb", "KAB" vs "Boligforeningen 3B"), saa
+    **titler >= 4 ord samles alene paa titlen**; kortere titler ("Strategisk indkøber"
+    findes hos flere firmaer) kraever ogsaa samme foerste firmaord. Reposts samles ogsaa.
+  - Vinder: har status > har skævt-markering > ligger i en bane > Jobindex > nyest.
+    Kortet viser "også på Jobnet" (andre kilder) eller "+N genopslag".
+    Kildefilteret matcher hvis BLOT én kopi er fra kilden.
+  - Maalt foer: kun 6 af 93 Jobnet-job blev samlet (krav om ens firmanavn); med
+    titel-reglen ca. 19 (heraf flere i en anden bane).
+  - **Udelukkelsesliste `UDELUK` i server.js** (alle kilder, kun paa TITLEN):
+    butik, frugt og grønt, føtex, salling, netto, bilka, rema, børnehave, vuggestue,
+    dagtilbud, dagpleje, kkfo, sfo, fritidshjem, pædagog, lægesekretær,
+    sundhedsadministrativ. Bygger paa Torbens 16 skæve fund 11-12 (11 af 17
+    "teamkoordinator"-fund var butik/institution). API'et returnerer `udelukket`
+    (de ramte ord). Tavlen skjuler dem som afviste (vises med "Vis afviste", maerkat
+    "Udelukket: ...") - men KUN mens status er 'ny'. Udvid listen naar nye
+    skæve-moenstre dukker op (se forespoergslen under Bid 9).
+
 ## Teknik
 - Node + Express. `server.js` serverer `public/index.html` og to endpoints:
   - `GET /api/jobs` - laeser alle job fra Postgres (nu inkl. `id` og `raw_tekst`).
@@ -385,3 +407,5 @@ Haeng paa Schedule- og Manual-triggerne som de fire andre.
   tilbage fra backuppen kl. 13:19 via sidetabellen `job_opslag_backup1319`
   (bevaret som sikkerhedskopi - kan droppes: `DROP TABLE job_opslag_backup1319;`),
   nye job koert igen med rettet kode. Status og skaeve fund var ikke beroert.
+- 2026-12-11: Bid 11 - dubletter samles paa tvaers af kilder/baner/sider (titel-regel)
+  + udelukkelsesliste (butik/institution/lægesekretær) ud fra Torbens skæve fund.

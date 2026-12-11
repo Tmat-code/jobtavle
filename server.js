@@ -69,6 +69,18 @@ const SAENK = [
 
 const VAEGT = { kerne: 3, kompetence: 2, maal: 2, branche: 1, saenk: 2, titelBonus: 2 };
 
+// UDELUK: job hvis TITEL indeholder et af disse ord skjules paa tavlen (som
+// afviste - "Vis afviste" viser dem igen), saa laenge Torben ikke har sat status.
+// Bygger paa Torbens "Skævt fund"-markeringer 11-12-2026: "teamkoordinator"
+// rammer butik (Føtex/Salling, frugt og grønt) og daginstitutioner, og
+// "administrativ koordinator" rammer lægesekretærer. Gaelder ALLE kilder.
+// Samme match-regler som findMatch (korte ord = helt ord, laengere = ordstart).
+const UDELUK = [
+  "butik", "frugt og grønt", "føtex", "salling", "netto", "bilka", "rema",
+  "børnehave", "vuggestue", "dagtilbud", "dagpleje", "kkfo", "sfo", "fritidshjem",
+  "pædagog", "lægesekretær", "sundhedsadministrativ",
+];
+
 // Deler tekst op i ord (bogstaver/tal, aeoesaa inkluderet).
 function tilTokens(tekst) {
   return (String(tekst || "").toLowerCase().match(/[\p{L}\p{N}]+/gu) || []);
@@ -183,7 +195,11 @@ app.get("/api/jobs", async (req, res) => {
     }
     const jobs = result.rows.map((j) => {
       const r = beregnScore(j);
-      return { ...j, score: r.score, loeft: r.loeft, saenk: r.saenk };
+      const titelLav = String(j.titel || "").toLowerCase();
+      const tTok = tilTokens(titelLav);
+      const udelukket = findMatch(UDELUK, titelLav, new Set(tTok), tTok);
+      return { ...j, score: r.score, loeft: r.loeft, saenk: r.saenk,
+               udelukket: udelukket.length ? udelukket : null };
     });
     res.json({ ok: true, jobs });
   } catch (err) {
