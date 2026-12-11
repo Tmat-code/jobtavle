@@ -177,6 +177,20 @@ udløbet!" eller 404/410) -> `Gem udløbsstatus` (Postgres update, match paa id)
   dage gamle (30-dages-reglen alene ville overse mange).
 - Mellem koerslerne daekker 30-dages-reglen ('alder') de utjekkede.
 
+## Huller i Jobindex-feedet (RSS-loft paa 20) - reference
+Jobindex' RSS giver kun de 20 nyeste pr. side, men **kan bladres med `&page=N`**.
+Er n8n nede i en periode (fx 25-11 til 11-12-2026, da Supabase var stoppet), bliver
+opslag fra perioden skubbet ud af side 1 og aldrig hentet.
+- **Vaerktoej:** n8n-workflowet **"Engangs - hent Jobindex-hul 25-11 til 11-12"**
+  (manuelt, ikke udgivet): `Feed-sider` (Code: de fem feed-URL'er x side 1-6) ->
+  `Hent RSS-side` (RSS Read) -> `Til raekker` (Code) -> `Gem` (upsert paa
+  jobindex_guid). Kan genbruges efter et nyt nedbrud - kør manuelt.
+- **VIGTIGT:** kilde-feedet skal findes med `$('Feed-sider').itemMatching(i)`.
+  Foerste version brugte pairedItem-indeks og gav ALLE job foerste feeds bane
+  (indkoeb) - ogsaa eksisterende job. Rettet og repareret (se aendringslog).
+- **Pas paa:** upsert overskriver `bane` paa eksisterende job der optraeder i
+  feedene. Tag backup foer, og saet evt. eksisterende jobs bane tilbage bagefter.
+
 ## Teknik
 - Node + Express. `server.js` serverer `public/index.html` og to endpoints:
   - `GET /api/jobs` - laeser alle job fra Postgres (nu inkl. `id` og `raw_tekst`).
@@ -363,3 +377,11 @@ Haeng paa Schedule- og Manual-triggerne som de fire andre.
 - 2026-12-11: Udloebstjekket aendret efter Torbens valg: maanedligt (den 1.), kun
   status 'ny' og ikke skaeve fund, 4 s mellem kald. Workflow udgivet/aktivt. Tavlen
   skjuler nu kun udloebne job med status 'ny'.
+- 2026-12-11: **Jobindex-hul hentet** (job fra 25-11 til 11-12 manglede pga. RSS-loft
+  + nedbrud; fx "Driftskoordinator ... Easyhousing" h1720304). Engangs-workflow
+  bladrede side 1-6 af de fem feeds: 171 nye job (Øvrige 89, HR 29, FM 25, Indkøb 25,
+  Koordinator 3). **Fejl undervejs:** foerste koersel satte bane='indkøb' paa alle
+  hentede job, inkl. 119 eksisterende (12 med status). Repareret: bane (og bred) sat
+  tilbage fra backuppen kl. 13:19 via sidetabellen `job_opslag_backup1319`
+  (bevaret som sikkerhedskopi - kan droppes: `DROP TABLE job_opslag_backup1319;`),
+  nye job koert igen med rettet kode. Status og skaeve fund var ikke beroert.
