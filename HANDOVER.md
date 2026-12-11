@@ -189,7 +189,10 @@ ord som Jobindex-feedsene; HR har egne ord, da HR-RSS'en bruger kategori) ->
 postalCode 4320, kmRadius 50, 20 pr. soegning, nyeste foerst, 0,7 s mellem kald,
 fejl stopper ikke resten) -> `Jobnet til raekker` (Code: dedup paa jobAdId, titel =
 "titel, virksomhed" som Jobindex' format saa visningens repost-dedup virker paa tvaers,
-raw_tekst = HELE opslagsteksten renset for HTML, max 4000 tegn) -> `Gem Jobnet-job`
+raw_tekst = HELE opslagsteksten renset for HTML, max 4000 tegn) OBS url: ca. halvdelen af Jobnets
+opslag er "eksterne" (hoestet fra andre sider, `isExternal=true`) og har INGEN side
+paa jobnet.dk (giver "siden eksisterer ikke"). For dem bruges `jobAdUrl`
+(arbejdsgiverens/ATS'ens egen side); kun interne faar `https://jobnet.dk/find-job/<id>`. -> `Gem Jobnet-job`
 (Postgres upsert, auto-map, match paa `jobindex_guid` = `jobnet-<jobAdId>`, kilde='jobnet').
 - API'et er UDOKUMENTERET (jobnet.dk's egen frontend bruger det). Kan aendres uden varsel.
 - **Score-skaevhed:** Jobnet-job scores paa hele opslaget, Jobindex-job kun paa
@@ -289,3 +292,7 @@ Haeng paa Schedule- og Manual-triggerne som de fire andre.
 - 2026-12-11: Bid 7 - kilde-maerkat ("Jobnet") paa kortet + kildefilter (Alle kilder /
   Jobindex / Jobnet) oeverst. /api/jobs returnerer `kilde`.
 - 2026-12-11: Bid 8 - banefilter (Alle baner / FM / Indkøb / HR / Koordinator).
+- 2026-12-11: Rettet doede Jobnet-links. Eksterne opslag (128 af 260) linkede til
+  jobnet.dk/find-job/<id>, som ikke findes for dem. Code-noden `Jobnet til raekker`
+  bruger nu `jobAdUrl` naar `isExternal`. Grenen koert igen (upsert opdaterede url),
+  udgivet som "Jobnet: eksterne opslag linker til arbejdsgiveren". Begge linktyper testet.
