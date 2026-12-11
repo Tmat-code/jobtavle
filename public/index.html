@@ -296,6 +296,13 @@
         <button class="sort-btn aktiv" data-sort="nyeste" type="button">Nyeste først</button>
         <button class="sort-btn" data-sort="match" type="button">Bedste match først</button>
       </div>
+      <div class="sorter" id="banefilter">
+        <button class="sort-btn aktiv" data-bane="alle" type="button">Alle baner</button>
+        <button class="sort-btn" data-bane="fm" type="button">FM</button>
+        <button class="sort-btn" data-bane="indkøb" type="button">Indkøb</button>
+        <button class="sort-btn" data-bane="hr" type="button">HR</button>
+        <button class="sort-btn" data-bane="koordinator" type="button">Koordinator</button>
+      </div>
       <div class="sorter" id="kilder">
         <button class="sort-btn aktiv" data-kilde="alle" type="button">Alle kilder</button>
         <button class="sort-btn" data-kilde="jobindex" type="button">Jobindex</button>
@@ -336,6 +343,7 @@
   let sorterMode = "nyeste"; // "nyeste" (som hidtil) eller "match"
   let sideMode = "baner";    // "baner" (de fire) eller "oevrige" (brede fund)
   let kildeMode = "alle";    // "alle", "jobindex" eller "jobnet"
+  let baneMode = "alle";     // "alle" eller en af FOKUSEREDE (kun paa baner-siden)
 
   const KILDE_NAVN = { jobindex: "Jobindex", jobnet: "Jobnet", linkedin: "LinkedIn" };
 
@@ -611,6 +619,8 @@
   }
 
   function tegn() {
+    // Banefilteret giver kun mening paa baner-siden (Øvrige-job har ingen bane).
+    document.getElementById("banefilter").style.display = sideMode === "oevrige" ? "none" : "";
     const main = document.getElementById("main");
     const sub = document.getElementById("sub");
     main.innerHTML = "";
@@ -620,7 +630,8 @@
     const paaSiden = dedupTitel(
       alleJobs.filter((j) =>
         (sideMode === "oevrige" ? !FOKUSEREDE.includes(j.bane) : FOKUSEREDE.includes(j.bane)) &&
-        (kildeMode === "alle" || (j.kilde || "jobindex") === kildeMode)
+        (kildeMode === "alle" || (j.kilde || "jobindex") === kildeMode) &&
+        (sideMode === "oevrige" || baneMode === "alle" || j.bane === baneMode)
       )
     );
 
@@ -735,6 +746,14 @@
     if (!btn) return;
     sideMode = btn.getAttribute("data-side");
     this.querySelectorAll(".side-btn").forEach((b) => b.classList.toggle("aktiv", b === btn));
+    tegn();
+  });
+
+  document.getElementById("banefilter").addEventListener("click", function (e) {
+    const btn = e.target.closest(".sort-btn");
+    if (!btn) return;
+    baneMode = btn.getAttribute("data-bane");
+    this.querySelectorAll(".sort-btn").forEach((b) => b.classList.toggle("aktiv", b === btn));
     tegn();
   });
 

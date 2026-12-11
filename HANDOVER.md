@@ -119,6 +119,11 @@ er overblikket. Erstatter den gamle Jobtavle-artifact.
   samler samme job fra begge kilder til ét kort (+N genopslag).
   `KILDE_NAVN` i index.html har ogsaa 'linkedin' klar til senere.
 
+- **Bid 8: banefilter.** FAERDIG. Knapgruppe **Alle baner / FM / Indkøb / HR /
+  Koordinator** oeverst, saa listen kan snaevres ind til én bane. Kun paa "Mine
+  baner"-siden (skjules paa Øvrige, hvor job ikke har bane). Kombinerer med
+  kildefilter, sortering og "Vis afviste". Filtreres foer repost-dedup.
+
 ## Teknik
 - Node + Express. `server.js` serverer `public/index.html` og to endpoints:
   - `GET /api/jobs` - laeser alle job fra Postgres (nu inkl. `id` og `raw_tekst`).
@@ -283,3 +288,4 @@ Haeng paa Schedule- og Manual-triggerne som de fire andre.
   "Jobnet-feed tilfoejet".
 - 2026-12-11: Bid 7 - kilde-maerkat ("Jobnet") paa kortet + kildefilter (Alle kilder /
   Jobindex / Jobnet) oeverst. /api/jobs returnerer `kilde`.
+- 2026-12-11: Bid 8 - banefilter (Alle baner / FM / Indkøb / HR / Koordinator).
