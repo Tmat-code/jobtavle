@@ -13,7 +13,7 @@ const port = process.env.PORT || 3000;
 app.use(express.json());
 
 const pool = new Pool({
-  host: process.env.PGHOST || "supabase-db-asmzli3ytzonaxou4fmfalee",
+  host: process.env.PGHOST || "1s2amal3jpblrbnvdjkvkajw",
   port: Number(process.env.PGPORT || 5432),
   user: process.env.PGUSER || "postgres",
   password: process.env.PGPASSWORD, // SKAL saettes i Coolify

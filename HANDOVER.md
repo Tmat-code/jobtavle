@@ -1,7 +1,7 @@
 # Jobtavle - HANDOVER
 
-Lille webside der viser Torbens job fra Supabase-databasen (`job_opslag` paa Pixa).
-Del af jobagent-opsaetningen: jobagenten (n8n) samler job i Supabase; denne side
+Lille webside der viser Torbens job fra Postgres-databasen (`job_opslag` paa Pixa).
+Del af jobagent-opsaetningen: jobagenten (n8n) samler job i Postgres; denne side
 er overblikket. Erstatter den gamle Jobtavle-artifact.
 
 ## Adgang
@@ -131,11 +131,19 @@ er overblikket. Erstatter den gamle Jobtavle-artifact.
    Se "Auto-deploy" nedenfor.
 2. **Build strategy = Dockerfile** (IKKE Railpack/Nixpacks - Pixas Docker mangler
    buildx/BuildKit, saa Railpack fejler). Node 20 alpine, port 3000.
-3. Environment Variable: **PGPASSWORD** = POSTGRES_PASSWORD fra Coolifys
-   Supabase-ressource.
+3. Environment Variables: **PGHOST** = `1s2amal3jpblrbnvdjkvkajw` og **PGPASSWORD** =
+   password fra Coolifys PostgreSQL-ressource (`postgresql-database-1s2amal3jpblrbnvdjkvkajw`).
 4. Port mapping `8090:3000` (Edit Networking -> Port mappings).
 
-## Docker-netvaerk - LOEST PERMANENT
+## Docker-netvaerk
+**Siden 11-12-2026:** databasen er en Coolify-PostgreSQL paa `coolify`-nettet, ligesom
+jobtavlen. Saa naar de hinanden direkte, og netfix-servicen nedenfor er ikke laengere
+noedvendig (den koerer stadig og er harmloes - kan slaas fra med
+`systemctl disable --now jobtavle-netfix.service`). n8n (egen container, ikke i
+Coolify) er koblet paa `coolify`-nettet med `docker network connect coolify n8n`.
+OBS: genskabes n8n-containeren, skal den kommando koeres igen.
+
+Historik (Supabase-tiden):
 App-containeren starter paa `coolify`-nettet og kan ikke naa `supabase-db-...`
 (fejl `getaddrinfo EAI_AGAIN`). Loesning: en systemd-service paa Pixa-vaerten,
 `jobtavle-netfix.service`, lytter paa docker-events og kobler containeren paa
@@ -161,13 +169,14 @@ uden manuelt Redeploy-klik. Kraever at repoet er **public** (ellers 404 fra GitH
 ## Database (reference)
 Tabel `job_opslag`. Relevante kolonner her: id (**UUID**, ikke heltal), bane,
 titel, virksomhed, url, oprettet, status, status_aendret, **bred** (boolean,
-default false - sat af den brede agent). bane-vaerdier: `fm`, `indkøb` (med oe!),
+default false - sat af den brede agent), **kilde** (text, default 'jobindex';
+'jobnet' for Jobnet-feedet). bane-vaerdier: `fm`, `indkøb` (med oe!),
 `hr`, `koordinator`, samt **NULL** for rent brede job. status-vaerdier siden
 bruger: ny (default), interesseret, ansøgt, til samtale, ingen interesse.
 
 Tilfoej bred-kolonnen (engang):
 ```
-docker exec -i supabase-db-asmzli3ytzonaxou4fmfalee psql -U postgres -d postgres \
+docker exec -i 1s2amal3jpblrbnvdjkvkajw psql -U postgres -d postgres \
   -c "ALTER TABLE job_opslag ADD COLUMN IF NOT EXISTS bred boolean DEFAULT false;"
 ```
 
@@ -232,3 +241,13 @@ Haeng paa Schedule- og Manual-triggerne som de fire andre.
   "tekniker" alene: det ville ramme "Teknisk driftskoordinator" (et godt match,
   uaendret 10->12). Testet mod de faktiske FM-opslag: teknikerne faldt, alle gode
   match uroert. Kun SAENK-listen i server.js aendret, intet andet.
+- 2026-12-11: **Database flyttet fra Supabase til ren Postgres.** Supabase-stakken
+  (`supabase-asmzli3ytzonaxou4fmfalee`, "Jobtavle og lejesyn") var stoppet pga.
+  RAM paa Pixa (16 GB, tre Supabase-stakke). Jobtavlen og n8n brugte kun Postgres
+  (ingen auth/Kong/API), saa ny ressource: Coolify PostgreSQL 17
+  (`1s2amal3jpblrbnvdjkvkajw`, privat, coolify-nettet). `job_opslag` kopieret med
+  pg_dump fra det gamle volume via en midlertidig container: alle 795 job, heraf
+  466 med status. Gamle volume `asmzli3ytzonaxou4fmfalee_supabase-db-data` er
+  bevaret urort. Ny kolonne `kilde` (default 'jobindex'). PGHOST-standard i
+  server.js rettet. n8n koblet paa coolify-nettet. Mangler: PGPASSWORD i jobtavlen
+  og n8n's Postgres-credential (host + password) - saettes af Torben.
